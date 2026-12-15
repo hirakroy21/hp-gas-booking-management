@@ -281,6 +281,444 @@
         "createdByUid",
         "createdAt"
       ]
+    },
+    "BharatBooking": {
+      "title": "BharatBooking",
+      "description": "Permanent Bharat Gas booking record with individually updatable payment details and cylinder quantity.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["bharat_gas_main"],
+          "maxLength": 20
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "consumerNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9\\-\\/\\s]+$"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$"
+        },
+        "fullAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "bookingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "nextBookingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "willTakeGas": {
+          "type": "boolean"
+        },
+        "homeDelivery": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "cylinderQuantity": {
+          "type": "integer",
+          "description": "Number of gas cylinders booked in this Bharat Gas booking record (defaults to 1 for older records)"
+        },
+        "paymentStatus": {
+          "type": "boolean",
+          "description": "Payment completion status: true = Yes (completed), false = No (pending)"
+        },
+        "paymentAmount": {
+          "type": "number",
+          "description": "Actual payment amount in INR (₹) paid for this booking"
+        },
+        "paymentDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Date on which payment was made (YYYY-MM-DD or empty string)"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "customerId",
+        "customerName",
+        "consumerNumber",
+        "mobileNumber",
+        "fullAddress",
+        "bookingDate",
+        "nextBookingDate",
+        "willTakeGas",
+        "homeDelivery",
+        "notes",
+        "createdByUid",
+        "createdAt"
+      ]
+    },
+    "GasOvenRental": {
+      "title": "GasOvenRental",
+      "description": "Separate Gas Oven ভাড়া customer rental record tracking item details, customer info, total/paid/due amounts.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["gas_oven_rental_main"],
+          "maxLength": 24,
+          "description": "Fixed scope identifier for Gas Oven ভাড়া records"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Note / Item Details taken by customer (e.g., 1 gas cylinder, 2 gas ovens)"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Customer full name"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$",
+          "description": "Customer mobile number"
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Customer multiline address"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Rental entry date in YYYY-MM-DD"
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total amount in INR (₹), non-negative"
+        },
+        "paidAmount": {
+          "type": "number",
+          "description": "Paid amount in INR (₹), non-negative and never exceeding totalAmount"
+        },
+        "dueAmount": {
+          "type": "number",
+          "description": "Auto-calculated due amount (totalAmount - paidAmount), always non-negative"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "note",
+        "customerName",
+        "mobileNumber",
+        "customerAddress",
+        "date",
+        "totalAmount",
+        "paidAmount",
+        "dueAmount",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GasCylinderStockEntry": {
+      "title": "GasCylinderStockEntry",
+      "description": "Separate Gas Cylinder Calculation stock transaction record for 5 KG, 10 KG, 14.2 KG, and 19 KG cylinders.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["cylinder_stock_main"],
+          "maxLength": 24,
+          "description": "Fixed scope identifier for Gas Cylinder Calculation stock records"
+        },
+        "cylinderSize": {
+          "type": "string",
+          "enum": ["5kg", "10kg", "14.2kg", "19kg"],
+          "maxLength": 10,
+          "description": "Gas cylinder category (5 KG, 10 KG, 14.2 KG, or 19 KG)"
+        },
+        "addQuantity": {
+          "type": "integer",
+          "description": "Number of newly received/added cylinders (>= 0)"
+        },
+        "soldQuantity": {
+          "type": "integer",
+          "description": "Number of sold/outgoing cylinders (>= 0)"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Transaction date in YYYY-MM-DD"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Optional note for the cylinder stock transaction"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "cylinderSize",
+        "addQuantity",
+        "soldQuantity",
+        "date",
+        "note",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerDueAccount": {
+      "title": "CustomerDueAccount",
+      "description": "Separate Customer Due / বাকি খাতা customer ledger account record.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["customer_due_main"],
+          "maxLength": 24,
+          "description": "Fixed scope identifier for Customer Due / বাকি খাতা accounts"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the credit customer"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$",
+          "description": "Customer mobile number for contact and reports"
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Customer residential or shop address"
+        },
+        "openingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Account opening date in YYYY-MM-DD"
+        },
+        "openingNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Optional note or purpose recorded when adding the customer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "customerName",
+        "mobileNumber",
+        "customerAddress",
+        "openingDate",
+        "openingNote",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerDueTransaction": {
+      "title": "CustomerDueTransaction",
+      "description": "Separate Customer Due / বাকি খাতা credit (Add Due) or repayment (Receive Payment) transaction linked to a customer account.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["customer_due_main"],
+          "maxLength": 24,
+          "description": "Fixed scope identifier for Customer Due / বাকি খাতা transactions"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the parent customer account in customer_due_accounts"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["due", "payment"],
+          "maxLength": 10,
+          "description": "Transaction direction: due (Add Due +) or payment (Receive Payment -)"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive transaction amount in INR (₹), strictly > 0"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Transaction date in YYYY-MM-DD"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Note or purpose describing purchased items, service, or payment remarks"
+        },
+        "isOpeningEntry": {
+          "type": "boolean",
+          "description": "True when this due entry originated as the customer's opening due balance"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "customerId",
+        "type",
+        "amount",
+        "date",
+        "note",
+        "isOpeningEntry",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -309,8 +747,24 @@
       "description": "Separate atomic uniqueness lock index preventing duplicate Bharat Gas consumer numbers."
     },
     "/bharat_bookings/{bookingId}": {
-      "schema": { "$ref": "#/entities/Booking" },
-      "description": "Separate append-only permanent Bharat Gas booking history log."
+      "schema": { "$ref": "#/entities/BharatBooking" },
+      "description": "Separate Bharat Gas booking history records with per-booking payment details."
+    },
+    "/gas_oven_rentals/{rentalId}": {
+      "schema": { "$ref": "#/entities/GasOvenRental" },
+      "description": "Separate Gas Oven ভাড়া customer rental & payment records."
+    },
+    "/gas_cylinder_stock_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/GasCylinderStockEntry" },
+      "description": "Separate date-wise Gas Cylinder Calculation stock transactions for 5kg, 10kg, 14.2kg, and 19kg cylinders."
+    },
+    "/customer_due_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/CustomerDueAccount" },
+      "description": "Separate Customer Due / বাকি খাতা customer master accounts."
+    },
+    "/customer_due_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CustomerDueTransaction" },
+      "description": "Separate Customer Due / বাকি খাতা ledger transactions (Add Due + and Receive Payment -)."
     }
   }
 }

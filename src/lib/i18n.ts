@@ -114,6 +114,21 @@ export const COPY = {
   fromDate: { en: 'From Date', bn: 'শুরুর তারিখ' },
   toDate: { en: 'To Date', bn: 'শেষ তারিখ' },
   allBookings: { en: 'All Bookings', bn: 'সকল বুকিং' },
+
+  // Bharat Gas Payment Details & Live Summary Quantities
+  statTotalBookedQty: { en: 'Total Booked Quantity', bn: 'মোট বুকিং সিলিন্ডার সংখ্যা' },
+  statPaymentDoneQty: { en: 'Payment Done Quantity', bn: 'পেমেন্ট সম্পন্ন সিলিন্ডার' },
+  statPaymentDueQty: { en: 'Payment Due Quantity', bn: 'পেমেন্ট বাকি সিলিন্ডার' },
+  paymentStatus: { en: 'Payment Status', bn: 'পেমেন্ট স্ট্যাটাস' },
+  paymentAmount: { en: 'Payment Amount (₹)', bn: 'পেমেন্টের পরিমাণ (₹)' },
+  paymentDate: { en: 'Payment Date', bn: 'পেমেন্টের তারিখ' },
+  cylinderQuantity: { en: 'Cylinder Quantity', bn: 'সিলিন্ডার সংখ্যা' },
+  paymentCompleted: { en: 'Payment Done', bn: 'পেমেন্ট সম্পন্ন' },
+  paymentPending: { en: 'Payment Due', bn: 'পেমেন্ট বাকি' },
+  updatePayment: { en: 'Update Payment', bn: 'পেমেন্ট আপডেট' },
+  downloadExcel: { en: 'Download Excel (.xlsx)', bn: 'এক্সেল ডাউনলোড (.xlsx)' },
+  datewiseBookingList: { en: 'Date-wise Booking List', bn: 'তারিখ অনুযায়ী বুকিং তালিকা' },
+  allCustomersMaster: { en: 'All Customers List', bn: 'সকল গ্রাহক তালিকা' },
 } as const;
 
 export type CopyKey = keyof typeof COPY;

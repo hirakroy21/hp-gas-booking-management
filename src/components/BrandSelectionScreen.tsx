@@ -1,6 +1,14 @@
 import React from 'react';
-import { ArrowRight, Calendar, Flame, LogOut } from 'lucide-react';
-import type { GasBrand, LanguageMode } from '../types';
+import {
+  ArrowRight,
+  BookOpen,
+  Calculator,
+  Calendar,
+  Cylinder,
+  Flame,
+  LogOut,
+} from 'lucide-react';
+import type { GasBrand, LanguageMode, StandaloneModule } from '../types';
 import { formatDisplayDate } from '../lib/dateUtils';
 import { t } from '../lib/i18n';
 import { HpLogo } from './HpLogo';
@@ -11,7 +19,11 @@ interface BrandSelectionScreenProps {
   onLanguageChange: (mode: LanguageMode) => void;
   todayKolkata: string;
   displayAccount: string;
+  totalPendingDue: number;
+  pendingDueCustomerCount: number;
+  customerDueLoaded: boolean;
   onSelectBrand: (brand: GasBrand) => void;
+  onSelectModule: (module: StandaloneModule) => void;
   onLogout: () => void;
 }
 
@@ -35,12 +47,24 @@ const BharatLogo: React.FC = () => (
   </div>
 );
 
+function formatHomeInr(amount: number): string {
+  const hasDecimals = Math.round(amount * 100) % 100 !== 0;
+  return `₹${amount.toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export const BrandSelectionScreen: React.FC<BrandSelectionScreenProps> = ({
   lang,
   onLanguageChange,
   todayKolkata,
   displayAccount,
+  totalPendingDue,
+  pendingDueCustomerCount,
+  customerDueLoaded,
   onSelectBrand,
+  onSelectModule,
   onLogout,
 }) => {
   return (
@@ -130,7 +154,7 @@ export const BrandSelectionScreen: React.FC<BrandSelectionScreenProps> = ({
                 ? 'কোন গ্যাস ড্যাশবোর্ড খুলতে চান?'
                 : lang === 'en'
                   ? 'Choose Gas Management Dashboard'
-                  : 'Choose Gas Dashboard / গ্যাস ড্যাশবোর্ড নির্বাচন করুন'}
+                  : 'Choose Gas Management Dashboard / গ্যাস ড্যাশবোর্ড নির্বাচন করুন'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
               {lang === 'bn'
@@ -138,6 +162,64 @@ export const BrandSelectionScreen: React.FC<BrandSelectionScreenProps> = ({
                 : 'HP Gas and Bharat Gas maintain completely separate customer lists, 25-day booking cycles, delivery records, and reports.'}
             </p>
           </div>
+
+          {/* FIRST DASHBOARD OPTION: Full-Width Two-Section Customer Due / বাকি খাতা Card */}
+          <button
+            type="button"
+            onClick={() => onSelectModule('customer-due')}
+            className="group w-full text-left bg-white border-2 border-[#003B73]/25 hover:border-[#003B73] rounded-2xl overflow-hidden transition-all shadow-xs hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#003B73]/25"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+              {/* Left Section: Customer Due / বাকি খাতা */}
+              <div className="md:col-span-7 p-5 sm:p-6 lg:p-7 flex items-center gap-4">
+                <div
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#003B73] text-white flex items-center justify-center shrink-0 shadow-xs"
+                  aria-hidden="true"
+                >
+                  <BookOpen className="w-6 h-6 sm:w-7 sm:h-7" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-xl sm:text-2xl lg:text-[26px] font-extrabold text-[#003B73] tracking-tight leading-snug">
+                    Customer Due / বাকি খাতা
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {lang === 'bn'
+                      ? 'গ্রাহকের বাকি যোগ (+), পেমেন্ট গ্রহণ (−), লেনদেনের ইতিহাস ও মাসিক PDF রিপোর্ট'
+                      : 'Manage customer credits (+), received payments (−), account ledgers, and monthly PDF reports.'}
+                  </p>
+                  <div className="pt-1 inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#003B73]">
+                    <span>
+                      {lang === 'bn'
+                        ? 'বাকি খাতা খুলুন'
+                        : lang === 'en'
+                          ? 'Open Customer Due Management'
+                          : 'Open Customer Due / খুলুন'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Section: Total Pending Due ₹ (Live Outstanding Amount) */}
+              <div className="md:col-span-5 p-5 sm:p-6 lg:p-7 bg-gradient-to-br from-red-50/90 via-white to-sky-50/70 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col justify-center md:items-end text-left md:text-right">
+                <div className="text-xs sm:text-sm font-bold uppercase tracking-wide text-slate-700">
+                  Total Pending Due ₹
+                </div>
+                <div className="mt-1 text-2xl sm:text-3xl lg:text-4xl font-extrabold font-mono tabular-nums text-[#D91E2A] tracking-tight">
+                  {customerDueLoaded ? formatHomeInr(totalPendingDue) : '₹—'}
+                </div>
+                <p className="mt-1 text-xs font-medium text-slate-600">
+                  {customerDueLoaded
+                    ? lang === 'bn'
+                      ? `${pendingDueCustomerCount} জন গ্রাহকের টাকা বাকি`
+                      : `${pendingDueCustomerCount} pending customer${pendingDueCustomerCount === 1 ? '' : 's'}`
+                    : lang === 'bn'
+                      ? 'লাইভ হিসাব লোড হচ্ছে...'
+                      : 'Loading live due total...'}
+                </p>
+              </div>
+            </div>
+          </button>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
             {/* HP GAS Button Card */}
@@ -219,6 +301,93 @@ export const BrandSelectionScreen: React.FC<BrandSelectionScreenProps> = ({
                     : lang === 'en'
                       ? 'Open Bharat Gas Dashboard'
                       : 'Open Bharat Gas / খুলুন'}
+                </span>
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </button>
+
+            {/* NEW OPTION 1: Gas Oven ভাড়া */}
+            <button
+              type="button"
+              onClick={() => onSelectModule('gas-oven-rental')}
+              className="group text-left bg-white border-2 border-slate-200 hover:border-[#D91E2A] rounded-2xl p-6 sm:p-8 transition-all shadow-xs hover:shadow-md flex flex-col justify-between min-h-[220px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D91E2A]/20"
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    className="w-12 h-12 rounded-xl bg-[#D91E2A] text-white flex items-center justify-center shrink-0 shadow-xs"
+                    aria-hidden="true"
+                  >
+                    <Flame className="w-6 h-6" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#D91E2A]">
+                    {lang === 'bn' ? 'ভাড়া ও বাকি হিসাব' : 'Rental Register'}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 group-hover:text-[#D91E2A] transition-colors tracking-tight">
+                    Gas Oven ভাড়া
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                    {lang === 'bn'
+                      ? 'গ্রাহকের গ্যাস ওভেন ও সিলিন্ডার ভাড়া, পণ্যের বিবরণ, মোট টাকা, জমা টাকা ও বাকি হিসাব পরিচালনা করুন।'
+                      : 'Manage customer gas oven & cylinder rental entries, item details, paid amounts, and auto-calculated due balances.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-sm font-bold text-[#D91E2A]">
+                <span>
+                  {lang === 'bn'
+                    ? 'Gas Oven ভাড়া খুলুন'
+                    : lang === 'en'
+                      ? 'Open Gas Oven ভাড়া'
+                      : 'Open Gas Oven ভাড়া / খুলুন'}
+                </span>
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </button>
+
+            {/* NEW OPTION 2: Gas Cylinder Calculation */}
+            <button
+              type="button"
+              onClick={() => onSelectModule('cylinder-calc')}
+              className="group text-left bg-white border-2 border-slate-200 hover:border-emerald-700 rounded-2xl p-6 sm:p-8 transition-all shadow-xs hover:shadow-md flex flex-col justify-between min-h-[220px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-700/20"
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    className="w-12 h-12 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs"
+                    aria-hidden="true"
+                  >
+                    <Cylinder className="w-6 h-6" />
+                  </div>
+                  <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                    <Calculator className="w-3.5 h-3.5" />
+                    <span>5 · 10 · 14.2 · 19 KG</span>
+                  </span>
+                </div>
+
+                <div>
+                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 group-hover:text-emerald-700 transition-colors tracking-tight">
+                    Gas Cylinder Calculation
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                    {lang === 'bn'
+                      ? '৫ কেজি, ১০ কেজি, ১৪.২ কেজি এবং ১৯ কেজি গ্যাস সিলিন্ডারের মোট স্টক, বিক্রি/আউট ও অবশিষ্ট স্টক হিসাব রাখুন।'
+                      : 'Track 5 KG, 10 KG, 14.2 KG, and 19 KG cylinder stock additions, sold/outgoing quantities, and automatic remaining counts.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-sm font-bold text-emerald-700">
+                <span>
+                  {lang === 'bn'
+                    ? 'Gas Cylinder Calculation খুলুন'
+                    : lang === 'en'
+                      ? 'Open Gas Cylinder Calculation'
+                      : 'Open Cylinder Calculation / খুলুন'}
                 </span>
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </div>

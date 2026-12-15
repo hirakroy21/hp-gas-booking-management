@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import {
   BRAND_CONFIGS,
+  type BharatPaymentFilter,
+  type BharatPaymentSummary,
   type CustomerFilterType,
   type CustomerRecord,
   type DashboardStats,
@@ -22,6 +24,7 @@ import {
 } from '../types';
 import { t, tSplit, type CopyKey } from '../lib/i18n';
 import { formatDisplayDate, getBookingCycleStatus } from '../lib/dateUtils';
+import { formatInrAmount } from '../lib/bharatBookingUtils';
 
 interface DashboardHomeProps {
   brand: GasBrand;
@@ -32,6 +35,8 @@ interface DashboardHomeProps {
   loading: boolean;
   onNavigate: (section: NavSection, filter?: CustomerFilterType) => void;
   onOpenBookModal: (customer: CustomerRecord) => void;
+  bharatPaymentSummary?: BharatPaymentSummary;
+  onNavigateBharatPayment?: (paymentFilter: BharatPaymentFilter) => void;
 }
 
 export const DashboardHome: React.FC<DashboardHomeProps> = ({
@@ -43,6 +48,8 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   loading,
   onNavigate,
   onOpenBookModal,
+  bharatPaymentSummary,
+  onNavigateBharatPayment,
 }) => {
   const brandConfig = BRAND_CONFIGS[brand];
   const readyCustomers = customers
@@ -227,6 +234,98 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             );
           })}
         </div>
+
+        {/* Bharat Gas Only — Live Summary Payment Quantity Counters (calculated by actual cylinder quantity) */}
+        {brand === 'bharat' && bharatPaymentSummary && (
+          <div className="pt-2 space-y-2.5">
+            <h3 className="text-xs font-semibold text-slate-600">
+              {lang === 'bn'
+                ? 'পেমেন্ট ও বুকিং সিলিন্ডার সংখ্যা (ভারত গ্যাস)'
+                : lang === 'en'
+                  ? 'Payment Quantity Summary (Cylinders)'
+                  : 'Payment Quantity Summary / পেমেন্ট সিলিন্ডার সংখ্যা'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+              {[
+                {
+                  key: 'statTotalBookedQty' as CopyKey,
+                  value: bharatPaymentSummary.totalBookedQuantity,
+                  subtext:
+                    lang === 'bn' ? 'মোট বুক করা সিলিন্ডার' : 'Total booked cylinders',
+                  tone: 'bg-sky-50/80 border-sky-200 hover:border-sky-300',
+                  valueTone: 'text-[#003B73]',
+                  filter: 'all' as BharatPaymentFilter,
+                },
+                {
+                  key: 'statPaymentDoneQty' as CopyKey,
+                  value: bharatPaymentSummary.paymentDoneQuantity,
+                  subtext: `${lang === 'bn' ? 'প্রাপ্ত' : 'Paid'}: ${formatInrAmount(
+                    bharatPaymentSummary.totalPaymentAmount
+                  )}`,
+                  tone: 'bg-emerald-50/80 border-emerald-200 hover:border-emerald-300',
+                  valueTone: 'text-emerald-800',
+                  filter: 'paid' as BharatPaymentFilter,
+                },
+                {
+                  key: 'statPaymentDueQty' as CopyKey,
+                  value: bharatPaymentSummary.paymentDueQuantity,
+                  subtext:
+                    lang === 'bn' ? 'পেমেন্ট বাকি (না / পেন্ডিং)' : 'Payment No / Pending',
+                  tone: 'bg-rose-50/80 border-rose-200 hover:border-rose-300',
+                  valueTone: 'text-rose-800',
+                  filter: 'due' as BharatPaymentFilter,
+                },
+              ].map((card) => {
+                const label = tSplit(card.key, lang);
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={() =>
+                      onNavigateBharatPayment
+                        ? onNavigateBharatPayment(card.filter)
+                        : onNavigate('customer-list', 'all')
+                    }
+                    className={`text-left rounded-xl border p-4 transition-colors min-h-[108px] flex flex-col justify-between ${card.tone}`}
+                  >
+                    <div>
+                      <p className="text-xs sm:text-sm font-semibold text-slate-800 leading-snug">
+                        {label.primary}
+                      </p>
+                      {label.secondary && (
+                        <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                          {label.secondary}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-end justify-between gap-2 mt-3">
+                      {loading ? (
+                        <div className="h-8 w-16 rounded bg-slate-200 animate-pulse" />
+                      ) : (
+                        <div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span
+                              className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums ${card.valueTone}`}
+                            >
+                              {card.value}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-600">
+                              {lang === 'bn' ? 'সিলিন্ডার' : 'cyl'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                            {card.subtext}
+                          </p>
+                        </div>
+                      )}
+                      <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 9 Dashboard Navigation Options */}

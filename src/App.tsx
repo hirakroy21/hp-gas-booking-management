@@ -32,8 +32,10 @@ import { t, tSplit, type CopyKey } from './lib/i18n';
 import {
   checkUserAuthorization,
   createCustomer,
+  deleteBharatCustomerWithHistory,
   deleteCustomer,
   recordGasBooking,
+  saveBharatBookingPayment,
   subscribeAuthorizedUsers,
   subscribeBookings,
   subscribeCustomers,
@@ -41,9 +43,19 @@ import {
   updateCustomer,
 } from './services/gasService';
 import {
+  buildBharatDatewiseBookings,
+  calculateBharatPaymentSummary,
+  exportBharatBookingsToExcel,
+} from './lib/bharatBookingUtils';
+import {
   BRAND_CONFIGS,
   type AuthorizedUserRecord,
+  type BharatDatewiseBookingRow,
+  type BharatPaymentFilter,
+  type BharatPaymentInput,
   type BookingRecord,
+  type CustomerDueAccount,
+  type CustomerDueTransaction,
   type CustomerFilterType,
   type CustomerFormInput,
   type CustomerRecord,
@@ -51,7 +63,13 @@ import {
   type GasBrand,
   type LanguageMode,
   type NavSection,
+  type StandaloneModule,
 } from './types';
+import {
+  computeCustomerDueLedgers,
+  subscribeCustomerDueAccounts,
+  subscribeCustomerDueTransactions,
+} from './services/customerDueService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HpLogo } from './components/HpLogo';
 import { LoginScreen } from './components/LoginScreen';
@@ -60,10 +78,17 @@ import { DashboardHome } from './components/DashboardHome';
 import { CustomerFormView } from './components/CustomerFormModal';
 import { CustomerListView } from './components/CustomerListView';
 import { BookGasModal } from './components/BookGasModal';
-import { DeleteConfirmModal } from './components/DeleteConfirmModal';
+import { BharatPaymentModal } from './components/BharatPaymentModal';
+import {
+  DeleteConfirmModal,
+  type DeleteTargetCustomer,
+} from './components/DeleteConfirmModal';
 import { BookingHistoryReportsView } from './components/BookingHistoryReportsView';
 import { AuthorizedSetupView } from './components/AuthorizedSetupView';
 import { SharedStoreHeader } from './components/SharedStoreHeader';
+import { CustomerDueView } from './components/CustomerDueView';
+import { GasOvenRentalView } from './components/GasOvenRentalView';
+import { GasCylinderCalculationView } from './components/GasCylinderCalculationView';
 
 const NAV_ITEMS: {
   id: NavSection;
@@ -111,7 +136,15 @@ function MainApp() {
   const [customersLoaded, setCustomersLoaded] = useState(false);
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
 
+  // Live Customer Due / বাকি খাতা state (keeps Home Screen card & module synchronized)
+  const [dueAccounts, setDueAccounts] = useState<CustomerDueAccount[]>([]);
+  const [dueTransactions, setDueTransactions] = useState<CustomerDueTransaction[]>([]);
+  const [dueAccountsLoaded, setDueAccountsLoaded] = useState(false);
+  const [dueTransactionsLoaded, setDueTransactionsLoaded] = useState(false);
+
   const [selectedBrand, setSelectedBrand] = useState<GasBrand | null>(null);
+  const [activeStandaloneModule, setActiveStandaloneModule] =
+    useState<StandaloneModule | null>(null);
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [customerFilter, setCustomerFilter] = useState<CustomerFilterType>('all');
   const [historyCustomerId, setHistoryCustomerId] = useState<string | null>(null);
@@ -119,7 +152,11 @@ function MainApp() {
 
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
   const [bookingModalCustomer, setBookingModalCustomer] = useState<CustomerRecord | null>(null);
-  const [deletingCustomer, setDeletingCustomer] = useState<CustomerRecord | null>(null);
+  const [deletingCustomer, setDeletingCustomer] = useState<DeleteTargetCustomer | null>(null);
+  // Bharat Gas only payment state
+  const [bharatPaymentFilter, setBharatPaymentFilter] = useState<BharatPaymentFilter>('all');
+  const [bharatViewPreference, setBharatViewPreference] = useState<'datewise' | 'master'>('datewise');
+  const [editingBharatPayment, setEditingBharatPayment] = useState<BharatDatewiseBookingRow | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Persist language choice locally (UI preference only)
@@ -198,11 +235,16 @@ function MainApp() {
         setCheckingAuth(false);
         setAuthReady(true);
         setSelectedBrand(null);
+        setActiveStandaloneModule(null);
         setCustomers([]);
         setBookings([]);
         setAuthorizedUsers([]);
         setCustomersLoaded(false);
         setBookingsLoaded(false);
+        setDueAccounts([]);
+        setDueTransactions([]);
+        setDueAccountsLoaded(false);
+        setDueTransactionsLoaded(false);
         return;
       }
 
@@ -290,6 +332,47 @@ function MainApp() {
     };
   }, [authReady, uid, isAuthorized, selectedBrand]);
 
+  // Real-time Customer Due / বাকি খাতা listeners for live Home Screen Total Pending Due & module
+  useEffect(() => {
+    if (!authReady || !uid || !isAuthorized) {
+      setDueAccounts([]);
+      setDueTransactions([]);
+      setDueAccountsLoaded(false);
+      setDueTransactionsLoaded(false);
+      return;
+    }
+
+    const handleDueStreamError = (err: Error) => {
+      setSyncError(err.message);
+    };
+
+    const unsubDueAccounts = subscribeCustomerDueAccounts(
+      (data) => {
+        setDueAccounts(data);
+        setDueAccountsLoaded(true);
+      },
+      handleDueStreamError
+    );
+
+    const unsubDueTransactions = subscribeCustomerDueTransactions(
+      (data) => {
+        setDueTransactions(data);
+        setDueTransactionsLoaded(true);
+      },
+      handleDueStreamError
+    );
+
+    return () => {
+      unsubDueAccounts();
+      unsubDueTransactions();
+    };
+  }, [authReady, uid, isAuthorized]);
+
+  const customerDueOverall = useMemo(
+    () => computeCustomerDueLedgers(dueAccounts, dueTransactions).overall,
+    [dueAccounts, dueTransactions]
+  );
+
   // Automatically calculated Dashboard Summary Stats
   const stats: DashboardStats = useMemo(() => {
     let readyForBooking = 0;
@@ -329,12 +412,27 @@ function MainApp() {
     };
   }, [customers, todayKolkata]);
 
+  // Bharat Gas Only: Date-wise booking rows & Live Summary cylinder payment quantities (zero effect on HP Gas)
+  const bharatDatewiseRows = useMemo(() => {
+    if (selectedBrand !== 'bharat') return [];
+    return buildBharatDatewiseBookings(customers, bookings, todayKolkata);
+  }, [selectedBrand, customers, bookings, todayKolkata]);
+
+  const bharatPaymentSummary = useMemo(() => {
+    if (selectedBrand !== 'bharat') return undefined;
+    return calculateBharatPaymentSummary(bharatDatewiseRows);
+  }, [selectedBrand, bharatDatewiseRows]);
+
   const handleNavigate = (section: NavSection, filter?: CustomerFilterType) => {
     setActiveSection(section);
     if (filter) {
       setCustomerFilter(filter);
     } else if (section === 'customer-list' || section === 'gas-booking') {
       setCustomerFilter('all');
+    }
+    if (section === 'customer-list' && !filter) {
+      setBharatPaymentFilter('all');
+      setBharatViewPreference('datewise');
     }
     if (section !== 'booking-history' && section !== 'reports') {
       setHistoryCustomerId(null);
@@ -343,26 +441,50 @@ function MainApp() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleNavigateBharatPayment = (paymentFilter: BharatPaymentFilter) => {
+    setBharatPaymentFilter(paymentFilter);
+    setBharatViewPreference('datewise');
+    setCustomerFilter('all');
+    setActiveSection('customer-list');
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectBrand = (brand: GasBrand) => {
+    setActiveStandaloneModule(null);
     setSelectedBrand(brand);
     setActiveSection('dashboard');
     setCustomerFilter('all');
+    setBharatPaymentFilter('all');
+    setBharatViewPreference('datewise');
     setHistoryCustomerId(null);
     setEditingCustomer(null);
     setBookingModalCustomer(null);
     setDeletingCustomer(null);
+    setEditingBharatPayment(null);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectStandaloneModule = (module: StandaloneModule) => {
+    setSelectedBrand(null);
+    setActiveStandaloneModule(module);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleBackToBrandSelect = () => {
     setSelectedBrand(null);
+    setActiveStandaloneModule(null);
     setActiveSection('dashboard');
     setCustomerFilter('all');
+    setBharatPaymentFilter('all');
+    setBharatViewPreference('datewise');
     setHistoryCustomerId(null);
     setEditingCustomer(null);
     setBookingModalCustomer(null);
     setDeletingCustomer(null);
+    setEditingBharatPayment(null);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -392,27 +514,90 @@ function MainApp() {
     }
   };
 
-  const handleConfirmDelete = async (customer: CustomerRecord) => {
+  const handleConfirmDelete = async (target: DeleteTargetCustomer) => {
     if (!selectedBrand) return;
-    await deleteCustomer(selectedBrand, customer);
-    if (editingCustomer?.id === customer.id) {
+    if (selectedBrand === 'bharat') {
+      const { deletedBookingsCount } = await deleteBharatCustomerWithHistory({
+        id: target.id,
+        consumerNumberKey: target.consumerNumberKey,
+      });
+      if (editingCustomer?.id === target.id) {
+        setEditingCustomer(null);
+      }
+      if (bookingModalCustomer?.id === target.id) {
+        setBookingModalCustomer(null);
+      }
+      if (editingBharatPayment?.customerId === target.id) {
+        setEditingBharatPayment(null);
+      }
+      if (historyCustomerId === target.id) {
+        setHistoryCustomerId(null);
+      }
+      showToast(
+        lang === 'bn'
+          ? `"${target.customerName}" এবং তার সম্পূর্ণ বুকিং ইতিহাস (${deletedBookingsCount}টি রেকর্ড) স্থায়ীভাবে মুছে ফেলা হয়েছে।`
+          : `Permanently deleted "${target.customerName}" and ${deletedBookingsCount} associated booking record(s).`
+      );
+      return;
+    }
+
+    const hpCustomer =
+      target.customerRecord ?? customers.find((c) => c.id === target.id);
+    if (!hpCustomer) return;
+
+    await deleteCustomer(selectedBrand, hpCustomer);
+    if (editingCustomer?.id === hpCustomer.id) {
       setEditingCustomer(null);
     }
     showToast(
       lang === 'bn'
-        ? `"${customer.customerName}" মুছে ফেলা হয়েছে।`
-        : `Deleted "${customer.customerName}".`
+        ? `"${hpCustomer.customerName}" মুছে ফেলা হয়েছে।`
+        : `Deleted "${hpCustomer.customerName}".`
     );
   };
 
   const handleConfirmBooking = async (
     customer: CustomerRecord,
     bookingDate: string,
-    notes: string
+    notes: string,
+    bharatPayment?: BharatPaymentInput
   ) => {
     if (!selectedBrand) return;
-    await recordGasBooking(selectedBrand, customer, bookingDate, notes);
+    await recordGasBooking(
+      selectedBrand,
+      customer,
+      bookingDate,
+      notes,
+      selectedBrand === 'bharat' ? bharatPayment : undefined
+    );
     showToast(t('bookingSaved', lang));
+  };
+
+  const handleSaveBharatPayment = async (
+    bookingRow: BharatDatewiseBookingRow,
+    payment: BharatPaymentInput
+  ) => {
+    if (selectedBrand !== 'bharat') return;
+    await saveBharatBookingPayment(bookingRow, payment);
+    showToast(
+      lang === 'bn'
+        ? 'পেমেন্ট তথ্য সফলভাবে সংরক্ষিত হয়েছে।'
+        : 'Bharat Gas payment details saved successfully.'
+    );
+  };
+
+  const handleExportBharatExcel = () => {
+    if (selectedBrand !== 'bharat') return;
+    const { exportedCount, filename } = exportBharatBookingsToExcel(
+      customers,
+      bookings,
+      todayKolkata
+    );
+    showToast(
+      lang === 'bn'
+        ? `এক্সেল ডাউনলোড হয়েছে (${exportedCount}টি বুকিং) — ${filename}`
+        : `Excel downloaded (${exportedCount} booking records) — ${filename}`
+    );
   };
 
   const handleToggleFlag = async (
@@ -465,6 +650,48 @@ function MainApp() {
   const displayAccount =
     authEmailToDisplayLoginId(user.email) || user.displayName || 'Authorized User';
 
+  if (activeStandaloneModule === 'customer-due') {
+    return (
+      <CustomerDueView
+        lang={lang}
+        onLanguageChange={handleLanguageChange}
+        todayKolkata={todayKolkata}
+        displayAccount={displayAccount}
+        accounts={dueAccounts}
+        transactions={dueTransactions}
+        loading={!dueAccountsLoaded || !dueTransactionsLoaded}
+        onBackHome={handleBackToBrandSelect}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (activeStandaloneModule === 'gas-oven-rental') {
+    return (
+      <GasOvenRentalView
+        lang={lang}
+        onLanguageChange={handleLanguageChange}
+        todayKolkata={todayKolkata}
+        displayAccount={displayAccount}
+        onBackHome={handleBackToBrandSelect}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (activeStandaloneModule === 'cylinder-calc') {
+    return (
+      <GasCylinderCalculationView
+        lang={lang}
+        onLanguageChange={handleLanguageChange}
+        todayKolkata={todayKolkata}
+        displayAccount={displayAccount}
+        onBackHome={handleBackToBrandSelect}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   if (!selectedBrand) {
     return (
       <BrandSelectionScreen
@@ -472,7 +699,11 @@ function MainApp() {
         onLanguageChange={handleLanguageChange}
         todayKolkata={todayKolkata}
         displayAccount={displayAccount}
+        totalPendingDue={customerDueOverall.totalOutstandingDue}
+        pendingDueCustomerCount={customerDueOverall.pendingCustomers}
+        customerDueLoaded={dueAccountsLoaded && dueTransactionsLoaded}
         onSelectBrand={handleSelectBrand}
+        onSelectModule={handleSelectStandaloneModule}
         onLogout={handleLogout}
       />
     );
@@ -723,9 +954,13 @@ function MainApp() {
               todayKolkata={todayKolkata}
               stats={stats}
               customers={customers}
-              loading={!customersLoaded}
+              loading={selectedBrand === 'bharat' ? !customersLoaded || !bookingsLoaded : !customersLoaded}
               onNavigate={handleNavigate}
               onOpenBookModal={(customer) => setBookingModalCustomer(customer)}
+              bharatPaymentSummary={selectedBrand === 'bharat' ? bharatPaymentSummary : undefined}
+              onNavigateBharatPayment={
+                selectedBrand === 'bharat' ? handleNavigateBharatPayment : undefined
+              }
             />
           )}
 
@@ -751,7 +986,7 @@ function MainApp() {
               lang={lang}
               todayKolkata={todayKolkata}
               customers={customers}
-              loading={!customersLoaded}
+              loading={selectedBrand === 'bharat' ? !customersLoaded || !bookingsLoaded : !customersLoaded}
               activeFilter={customerFilter}
               onFilterChange={setCustomerFilter}
               onAddNew={() => handleNavigate('new-customer')}
@@ -761,6 +996,15 @@ function MainApp() {
               onViewCustomerHistory={handleViewCustomerHistory}
               onToggleFlag={handleToggleFlag}
               onNavigate={handleNavigate}
+              bharatDatewiseRows={selectedBrand === 'bharat' ? bharatDatewiseRows : undefined}
+              bharatPaymentSummary={selectedBrand === 'bharat' ? bharatPaymentSummary : undefined}
+              bharatPaymentFilter={bharatPaymentFilter}
+              onBharatPaymentFilterChange={setBharatPaymentFilter}
+              onEditBharatPayment={
+                selectedBrand === 'bharat' ? (row) => setEditingBharatPayment(row) : undefined
+              }
+              onExportBharatExcel={selectedBrand === 'bharat' ? handleExportBharatExcel : undefined}
+              bharatViewPreference={bharatViewPreference}
             />
           )}
 
@@ -775,6 +1019,11 @@ function MainApp() {
               loading={!bookingsLoaded}
               preselectedCustomerId={historyCustomerId}
               onClearPreselectedCustomer={() => setHistoryCustomerId(null)}
+              bharatDatewiseRows={selectedBrand === 'bharat' ? bharatDatewiseRows : undefined}
+              onEditBharatPayment={
+                selectedBrand === 'bharat' ? (row) => setEditingBharatPayment(row) : undefined
+              }
+              onExportBharatExcel={selectedBrand === 'bharat' ? handleExportBharatExcel : undefined}
             />
           )}
 
@@ -829,6 +1078,7 @@ function MainApp() {
 
       {/* Book Gas Modal */}
       <BookGasModal
+        brand={selectedBrand}
         lang={lang}
         todayKolkata={todayKolkata}
         customer={bookingModalCustomer}
@@ -837,8 +1087,20 @@ function MainApp() {
         onConfirmBooking={handleConfirmBooking}
       />
 
+      {/* Bharat Gas Only: Individual Booking Payment Update Modal */}
+      {selectedBrand === 'bharat' && (
+        <BharatPaymentModal
+          lang={lang}
+          todayKolkata={todayKolkata}
+          bookingRow={editingBharatPayment}
+          onClose={() => setEditingBharatPayment(null)}
+          onSavePayment={handleSaveBharatPayment}
+        />
+      )}
+
       {/* Delete Customer Confirmation Dialog */}
       <DeleteConfirmModal
+        brand={selectedBrand}
         lang={lang}
         customer={deletingCustomer}
         onClose={() => setDeletingCustomer(null)}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   UserPlus,
@@ -8,9 +8,15 @@ import {
   History,
   Phone,
   MapPin,
+  FileSpreadsheet,
+  Calendar,
+  Users,
 } from 'lucide-react';
 import {
   BRAND_CONFIGS,
+  type BharatDatewiseBookingRow,
+  type BharatPaymentFilter,
+  type BharatPaymentSummary,
   type CustomerFilterType,
   type CustomerRecord,
   type GasBrand,
@@ -23,6 +29,8 @@ import {
   formatDisplayDate,
   getBookingCycleStatus,
 } from '../lib/dateUtils';
+import { BharatDatewiseBookingList } from './BharatDatewiseBookingList';
+import type { DeleteTargetCustomer } from './DeleteConfirmModal';
 
 interface CustomerListViewProps {
   brand: GasBrand;
@@ -41,7 +49,7 @@ interface CustomerListViewProps {
   onFilterChange: (filter: CustomerFilterType) => void;
   onAddNew: () => void;
   onEditCustomer: (customer: CustomerRecord) => void;
-  onDeleteCustomer: (customer: CustomerRecord) => void;
+  onDeleteCustomer: (customer: DeleteTargetCustomer) => void;
   onBookGas: (customer: CustomerRecord) => void;
   onViewCustomerHistory: (customer: CustomerRecord) => void;
   onToggleFlag: (
@@ -50,6 +58,14 @@ interface CustomerListViewProps {
     nextValue: boolean
   ) => Promise<void>;
   onNavigate?: (section: NavSection) => void;
+  // Bharat Gas only optional props (unused in HP Gas)
+  bharatDatewiseRows?: BharatDatewiseBookingRow[];
+  bharatPaymentSummary?: BharatPaymentSummary;
+  bharatPaymentFilter?: BharatPaymentFilter;
+  onBharatPaymentFilterChange?: (filter: BharatPaymentFilter) => void;
+  onEditBharatPayment?: (row: BharatDatewiseBookingRow) => void;
+  onExportBharatExcel?: () => void;
+  bharatViewPreference?: 'datewise' | 'master';
 }
 
 interface InlineYesNoProps {
@@ -110,12 +126,32 @@ export const CustomerListView: React.FC<CustomerListViewProps> = ({
   onBookGas,
   onViewCustomerHistory,
   onToggleFlag,
+  bharatDatewiseRows,
+  bharatPaymentSummary,
+  bharatPaymentFilter = 'all',
+  onBharatPaymentFilterChange,
+  onEditBharatPayment,
+  onExportBharatExcel,
+  bharatViewPreference = 'datewise',
 }) => {
   const brandConfig = BRAND_CONFIGS[brand];
+  const isBharat = brand === 'bharat';
   const [searchQuery, setSearchQuery] = useState('');
   const [deliverySubFilter, setDeliverySubFilter] = useState<'all' | 'pending' | 'delivered'>('pending');
   const [receivedSubFilter, setReceivedSubFilter] = useState<'all' | 'not-received' | 'received'>('not-received');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [bharatListTab, setBharatListTab] = useState<'datewise' | 'master'>(
+    activeFilter !== 'all' ? 'master' : bharatViewPreference
+  );
+
+  useEffect(() => {
+    if (!isBharat || mode !== 'customer-list') return;
+    if (activeFilter !== 'all') {
+      setBharatListTab('master');
+    } else {
+      setBharatListTab(bharatViewPreference);
+    }
+  }, [isBharat, mode, activeFilter, bharatViewPreference]);
 
   const handleFlagClick = async (
     customerId: string,
@@ -259,18 +295,87 @@ export const CustomerListView: React.FC<CustomerListViewProps> = ({
           <h1 className="text-xl font-bold text-slate-900">{titleMap[mode]}</h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">{subtitleMap[mode]}</p>
         </div>
-        <button
-          type="button"
-          onClick={onAddNew}
-          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#003B73] hover:bg-[#002d59] text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>{tSplit('addNewCustomer', lang).primary}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isBharat && onExportBharatExcel && (
+            <button
+              type="button"
+              onClick={onExportBharatExcel}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{tSplit('downloadExcel', lang).primary}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAddNew}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#003B73] hover:bg-[#002d59] text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>{tSplit('addNewCustomer', lang).primary}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Search & Filter Controls */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+      {/* Bharat Gas Customer List Mode Switcher (Date-wise Booking & Payment List vs All Customers Master List) */}
+      {isBharat && mode === 'customer-list' && bharatDatewiseRows && bharatPaymentSummary && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setBharatListTab('datewise')}
+            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+              bharatListTab === 'datewise'
+                ? 'bg-[#003B73] text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Calendar className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {tSplit('datewiseBookingList', lang).primary} ({bharatDatewiseRows.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBharatListTab('master')}
+            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+              bharatListTab === 'master'
+                ? 'bg-[#003B73] text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {tSplit('allCustomersMaster', lang).primary} ({customers.length})
+            </span>
+          </button>
+        </div>
+      )}
+
+      {isBharat &&
+      mode === 'customer-list' &&
+      bharatListTab === 'datewise' &&
+      bharatDatewiseRows &&
+      bharatPaymentSummary &&
+      onEditBharatPayment &&
+      onBharatPaymentFilterChange ? (
+        <BharatDatewiseBookingList
+          lang={lang}
+          rows={bharatDatewiseRows}
+          summary={bharatPaymentSummary}
+          loading={loading}
+          paymentFilter={bharatPaymentFilter}
+          onPaymentFilterChange={onBharatPaymentFilterChange}
+          onEditPayment={onEditBharatPayment}
+          onBookGas={onBookGas}
+          onEditCustomer={onEditCustomer}
+          onDeleteCustomer={onDeleteCustomer}
+          onViewCustomerHistory={onViewCustomerHistory}
+          onSwitchToAllCustomers={() => setBharatListTab('master')}
+        />
+      ) : (
+        <>
+          {/* Search & Filter Controls */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
           <div className="relative flex-1 max-w-xl">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -763,6 +868,8 @@ export const CustomerListView: React.FC<CustomerListViewProps> = ({
               );
             })}
           </div>
+        </>
+      )}
         </>
       )}
     </div>

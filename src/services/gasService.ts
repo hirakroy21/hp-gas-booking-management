@@ -10,6 +10,8 @@ import {
   setDoc,
   deleteDoc,
   getDoc,
+  getDocs,
+  writeBatch,
   serverTimestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -352,12 +354,119 @@ export async function updateCustomer(
 }
 
 /**
- * Deletes a customer and releases their consumer_index lock within the selected gas brand, preserving history.
+ * Permanently deletes a Bharat Gas customer and ALL associated booking history,
+ * payment records, payment dates, and consumer index locks exclusively belonging
+ * to that customer from Firebase Firestore. Does not affect any other customer or HP Gas.
+ */
+export async function deleteBharatCustomerWithHistory(target: {
+  id: string;
+  consumerNumberKey?: string;
+}): Promise<{ deletedBookingsCount: number }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not authenticated');
+
+  const cfg = BRAND_CONFIGS.bharat;
+  const customerId = target.id.trim();
+  if (!customerId) {
+    throw new Error('VALIDATION: Invalid Bharat Gas customer ID.');
+  }
+
+  // 1. Fetch all Bharat Gas bookings scoped by shopId (no composite index required)
+  //    and strictly match ONLY documents belonging to this specific customerId.
+  let matchingBookingRefs: ReturnType<typeof doc>[] = [];
+  try {
+    const bookingsQuery = query(
+      collection(db, cfg.bookingsCollection),
+      where('shopId', '==', cfg.shopId)
+    );
+    const snapshot = await getDocs(bookingsQuery);
+    matchingBookingRefs = snapshot.docs
+      .filter((docSnap) => {
+        const data = docSnap.data();
+        return data.shopId === cfg.shopId && data.customerId === customerId;
+      })
+      .map((docSnap) => docSnap.ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, cfg.bookingsCollection);
+  }
+
+  // 2. Delete all matching booking/payment history records in safe chunked batches
+  const BATCH_CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < matchingBookingRefs.length; i += BATCH_CHUNK_SIZE) {
+      const chunk = matchingBookingRefs.slice(i, i + BATCH_CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const ref of chunk) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${cfg.bookingsCollection} (customerId=${customerId})`
+    );
+  }
+
+  // 3. Atomically delete the Bharat Gas customer document and its consumer_index lock
+  //    (verifying the index belongs strictly to this customerId before deleting).
+  const customerRef = doc(db, cfg.customersCollection, customerId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const custSnap = await tx.get(customerRef);
+      const resolvedKey =
+        (custSnap.exists()
+          ? String(custSnap.data().consumerNumberKey ?? '')
+          : target.consumerNumberKey ?? ''
+        ).trim();
+
+      const indexRef = resolvedKey
+        ? doc(db, cfg.consumerIndexCollection, resolvedKey)
+        : null;
+      const indexSnap = indexRef ? await tx.get(indexRef) : null;
+
+      if (custSnap.exists() && custSnap.data().shopId === cfg.shopId) {
+        tx.delete(customerRef);
+      }
+      if (
+        indexRef &&
+        indexSnap &&
+        indexSnap.exists() &&
+        indexSnap.data().shopId === cfg.shopId &&
+        indexSnap.data().customerId === customerId
+      ) {
+        tx.delete(indexRef);
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${cfg.customersCollection}/${customerId}`
+    );
+  }
+
+  return { deletedBookingsCount: matchingBookingRefs.length };
+}
+
+/**
+ * Deletes a customer and releases their consumer_index lock within the selected gas brand.
+ * - HP Gas: preserves historical booking records (unchanged).
+ * - Bharat Gas: permanently deletes the customer AND all associated booking/payment history.
  */
 export async function deleteCustomer(
   brand: GasBrand,
   customer: CustomerRecord
 ): Promise<void> {
+  if (brand === 'bharat') {
+    await deleteBharatCustomerWithHistory({
+      id: customer.id,
+      consumerNumberKey: customer.consumerNumberKey,
+    });
+    return;
+  }
+
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Not authenticated');
 
@@ -409,12 +518,19 @@ export async function toggleCustomerFlag(
 
 /**
  * Atomically records a new gas booking strictly within the selected gas brand's collections.
+ * HP Gas payload remains 100% unchanged; Bharat Gas optionally persists payment & cylinder quantity fields.
  */
 export async function recordGasBooking(
   brand: GasBrand,
   customer: CustomerRecord,
   bookingDate: string,
-  notes: string = ''
+  notes: string = '',
+  bharatPayment?: {
+    cylinderQuantity?: number;
+    paymentStatus?: boolean;
+    paymentAmount?: number;
+    paymentDate?: string;
+  }
 ): Promise<string> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Not authenticated');
@@ -430,6 +546,28 @@ export async function recordGasBooking(
   const bookingId = `${customer.id}_${cleanDate}`;
   const bookingRef = doc(db, cfg.bookingsCollection, bookingId);
   const customerRef = doc(db, cfg.customersCollection, customer.id);
+
+  // Validate Bharat Gas optional payment fields before running transaction
+  let cleanQty = 1;
+  let cleanPaymentStatus = false;
+  let cleanPaymentAmount = 0;
+  let cleanPaymentDate = '';
+
+  if (brand === 'bharat' && bharatPayment) {
+    cleanQty = Math.round(Number(bharatPayment.cylinderQuantity ?? 1));
+    if (!Number.isInteger(cleanQty) || cleanQty < 1 || cleanQty > 50) {
+      throw new Error('VALIDATION: Cylinder quantity must be a whole number between 1 and 50.');
+    }
+    cleanPaymentStatus = Boolean(bharatPayment.paymentStatus);
+    cleanPaymentAmount = Math.round(Number(bharatPayment.paymentAmount ?? 0) * 100) / 100;
+    if (!Number.isFinite(cleanPaymentAmount) || cleanPaymentAmount < 0 || cleanPaymentAmount > 1_000_000) {
+      throw new Error('VALIDATION: Payment amount must be a valid non-negative number.');
+    }
+    cleanPaymentDate = (bharatPayment.paymentDate ?? '').trim().slice(0, 10);
+    if (!ISO_DATE_REGEX.test(cleanPaymentDate)) {
+      throw new Error('VALIDATION: Payment date must be YYYY-MM-DD.');
+    }
+  }
 
   try {
     await runTransaction(db, async (tx) => {
@@ -450,7 +588,7 @@ export async function recordGasBooking(
       const freshCust = custSnap.data() as Omit<CustomerRecord, 'id'>;
       const now = serverTimestamp();
 
-      tx.set(bookingRef, {
+      const basePayload = {
         shopId: cfg.shopId,
         customerId: customer.id,
         customerName: freshCust.customerName,
@@ -464,7 +602,21 @@ export async function recordGasBooking(
         notes: cleanNotes,
         createdByUid: uid,
         createdAt: now,
-      });
+      };
+
+      if (brand === 'bharat') {
+        tx.set(bookingRef, {
+          ...basePayload,
+          cylinderQuantity: cleanQty,
+          paymentStatus: cleanPaymentStatus,
+          paymentAmount: cleanPaymentAmount,
+          paymentDate: cleanPaymentDate,
+          updatedByUid: uid,
+          updatedAt: now,
+        });
+      } else {
+        tx.set(bookingRef, basePayload);
+      }
 
       const shouldUpdateDates =
         !freshCust.lastBookingDate || cleanDate >= freshCust.lastBookingDate;
@@ -488,6 +640,116 @@ export async function recordGasBooking(
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, `${cfg.bookingsCollection}/${bookingId}`);
+  }
+}
+
+/**
+ * Individually saves or updates payment details (Status, Amount ₹, Date, Cylinder Qty)
+ * for a single Bharat Gas booking record in `bharat_bookings`.
+ * Preserves original bookingDate and older customer records without modifying HP Gas data.
+ */
+export async function saveBharatBookingPayment(
+  bookingRow: {
+    id: string;
+    customerId: string;
+    customerName: string;
+    consumerNumber: string;
+    mobileNumber: string;
+    fullAddress: string;
+    bookingDate: string;
+    nextBookingDate: string;
+    willTakeGas: boolean;
+    homeDelivery: boolean;
+    notes: string;
+  },
+  payment: {
+    paymentStatus: boolean;
+    paymentAmount: number;
+    paymentDate: string;
+    cylinderQuantity: number;
+  }
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Not authenticated');
+
+  const cleanQty = Math.round(Number(payment.cylinderQuantity));
+  if (!Number.isInteger(cleanQty) || cleanQty < 1 || cleanQty > 50) {
+    throw new Error('VALIDATION: Cylinder quantity must be between 1 and 50.');
+  }
+
+  const cleanAmount = Math.round(Number(payment.paymentAmount) * 100) / 100;
+  if (!Number.isFinite(cleanAmount) || cleanAmount < 0 || cleanAmount > 1_000_000) {
+    throw new Error('VALIDATION: Payment amount must be a valid non-negative number.');
+  }
+
+  const cleanPaymentDate = (payment.paymentDate ?? '').trim().slice(0, 10);
+  if (!ISO_DATE_REGEX.test(cleanPaymentDate)) {
+    throw new Error('VALIDATION: Payment date must be YYYY-MM-DD.');
+  }
+
+  const cleanBookingDate = bookingRow.bookingDate.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanBookingDate)) {
+    throw new Error('VALIDATION: Booking date is missing or invalid.');
+  }
+
+  const cfg = BRAND_CONFIGS.bharat;
+  const bookingRef = doc(db, cfg.bookingsCollection, bookingRow.id);
+  const customerRef = doc(db, cfg.customersCollection, bookingRow.customerId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bookingSnap = await tx.get(bookingRef);
+      const now = serverTimestamp();
+
+      if (bookingSnap.exists()) {
+        tx.update(bookingRef, {
+          cylinderQuantity: cleanQty,
+          paymentStatus: Boolean(payment.paymentStatus),
+          paymentAmount: cleanAmount,
+          paymentDate: cleanPaymentDate,
+          updatedByUid: uid,
+          updatedAt: now,
+        });
+      } else {
+        // Legacy Bharat Gas customer record that had lastBookingDate without a bharat_bookings doc yet
+        const custSnap = await tx.get(customerRef);
+        if (!custSnap.exists()) {
+          throw new Error('VALIDATION: Bharat Gas customer record not found.');
+        }
+        const freshCust = custSnap.data() as Omit<CustomerRecord, 'id'>;
+        const nextBookingDate =
+          bookingRow.nextBookingDate && /^\d{4}-\d{2}-\d{2}$/.test(bookingRow.nextBookingDate)
+            ? bookingRow.nextBookingDate
+            : calculateNextBookingDate(cleanBookingDate);
+
+        tx.set(bookingRef, {
+          shopId: cfg.shopId,
+          customerId: bookingRow.customerId,
+          customerName: freshCust.customerName,
+          consumerNumber: freshCust.consumerNumber,
+          mobileNumber: freshCust.mobileNumber,
+          fullAddress: freshCust.fullAddress,
+          bookingDate: cleanBookingDate,
+          nextBookingDate,
+          willTakeGas: Boolean(freshCust.willTakeGas),
+          homeDelivery: Boolean(freshCust.homeDelivery),
+          notes: (bookingRow.notes || '').trim().slice(0, 300),
+          cylinderQuantity: cleanQty,
+          paymentStatus: Boolean(payment.paymentStatus),
+          paymentAmount: cleanAmount,
+          paymentDate: cleanPaymentDate,
+          createdByUid: uid,
+          createdAt: now,
+          updatedByUid: uid,
+          updatedAt: now,
+        });
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('VALIDATION:')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `${cfg.bookingsCollection}/${bookingRow.id}`);
   }
 }
 

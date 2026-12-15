@@ -158,6 +158,227 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBharatBooking(data) {
+      return data.keys().hasAll([
+          'shopId',
+          'customerId',
+          'customerName',
+          'consumerNumber',
+          'mobileNumber',
+          'fullAddress',
+          'bookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'notes',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'customerId',
+          'customerName',
+          'consumerNumber',
+          'mobileNumber',
+          'fullAddress',
+          'bookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'notes',
+          'cylinderQuantity',
+          'paymentStatus',
+          'paymentAmount',
+          'paymentDate',
+          'createdByUid',
+          'createdAt',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.shopId == 'bharat_gas_main'
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.consumerNumber is string && data.consumerNumber.size() >= 1 && data.consumerNumber.size() <= 40 && data.consumerNumber.matches('^[a-zA-Z0-9\\-\\/\\s]+$')
+        && data.mobileNumber is string && data.mobileNumber.size() <= 20 && data.mobileNumber.matches('^[0-9+\\-\\s]*$')
+        && data.fullAddress is string && data.fullAddress.size() <= 400
+        && data.bookingDate is string && data.bookingDate.size() == 10 && data.bookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.nextBookingDate is string && data.nextBookingDate.size() == 10 && data.nextBookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.willTakeGas is bool
+        && data.homeDelivery is bool
+        && data.notes is string && data.notes.size() <= 300
+        && (!('cylinderQuantity' in data) || (data.cylinderQuantity is int && data.cylinderQuantity >= 1 && data.cylinderQuantity <= 50))
+        && (!('paymentStatus' in data) || (data.paymentStatus is bool))
+        && (!('paymentAmount' in data) || (data.paymentAmount is number && data.paymentAmount >= 0 && data.paymentAmount <= 1000000))
+        && (!('paymentDate' in data) || (data.paymentDate is string && data.paymentDate.size() <= 10 && data.paymentDate.matches('^$|^\\d{4}-\\d{2}-\\d{2}$')))
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && (!('updatedByUid' in data) || isValidId(data.updatedByUid))
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp));
+    }
+
+    function isValidGasOvenRental(data) {
+      return data.keys().hasAll([
+          'shopId',
+          'note',
+          'customerName',
+          'mobileNumber',
+          'customerAddress',
+          'date',
+          'totalAmount',
+          'paidAmount',
+          'dueAmount',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'note',
+          'customerName',
+          'mobileNumber',
+          'customerAddress',
+          'date',
+          'totalAmount',
+          'paidAmount',
+          'dueAmount',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shopId == 'gas_oven_rental_main'
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 1000
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.mobileNumber is string && data.mobileNumber.size() <= 20 && data.mobileNumber.matches('^[0-9+\\-\\s]*$')
+        && data.customerAddress is string && data.customerAddress.size() <= 400
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount
+        && data.dueAmount is number && data.dueAmount >= 0 && data.dueAmount <= data.totalAmount
+        && (data.totalAmount - data.paidAmount - data.dueAmount) >= -0.01
+        && (data.totalAmount - data.paidAmount - data.dueAmount) <= 0.01
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCylinderStockEntry(data) {
+      return data.keys().hasAll([
+          'shopId',
+          'cylinderSize',
+          'addQuantity',
+          'soldQuantity',
+          'date',
+          'note',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'cylinderSize',
+          'addQuantity',
+          'soldQuantity',
+          'date',
+          'note',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shopId == 'cylinder_stock_main'
+        && data.cylinderSize is string && data.cylinderSize.size() <= 10 && data.cylinderSize in ['5kg', '10kg', '14.2kg', '19kg']
+        && data.addQuantity is int && data.addQuantity >= 0 && data.addQuantity <= 100000
+        && data.soldQuantity is int && data.soldQuantity >= 0 && data.soldQuantity <= 100000
+        && (data.addQuantity + data.soldQuantity) >= 1
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.note is string && data.note.size() <= 400
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerDueAccount(data) {
+      return data.keys().hasAll([
+          'shopId',
+          'customerName',
+          'mobileNumber',
+          'customerAddress',
+          'openingDate',
+          'openingNote',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'customerName',
+          'mobileNumber',
+          'customerAddress',
+          'openingDate',
+          'openingNote',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shopId == 'customer_due_main'
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.mobileNumber is string && data.mobileNumber.size() <= 20 && data.mobileNumber.matches('^[0-9+\\-\\s]*$')
+        && data.customerAddress is string && data.customerAddress.size() <= 400
+        && data.openingDate is string && data.openingDate.size() == 10 && data.openingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.openingNote is string && data.openingNote.size() <= 400
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerDueTransaction(data) {
+      return data.keys().hasAll([
+          'shopId',
+          'customerId',
+          'type',
+          'amount',
+          'date',
+          'note',
+          'isOpeningEntry',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'customerId',
+          'type',
+          'amount',
+          'date',
+          'note',
+          'isOpeningEntry',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shopId == 'customer_due_main'
+        && isValidId(data.customerId)
+        && data.type is string && data.type.size() <= 10 && data.type in ['due', 'payment']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.note is string && data.note.size() <= 400
+        && data.isOpeningEntry is bool
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: authorized_users ---
     match /authorized_users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAuthorizedUser());
@@ -355,7 +576,7 @@ service cloud.firestore {
         && isAuthorizedUser();
     }
 
-    // --- Collection: bharat_bookings (Bharat Gas permanent append-only history) ---
+    // --- Collection: bharat_bookings (Bharat Gas permanent history with per-booking payment updates) ---
     match /bharat_bookings/{bookingId} {
       allow get: if isSignedIn()
         && isValidId(bookingId)
@@ -364,13 +585,210 @@ service cloud.firestore {
       allow list: if isAuthorizedUser() && existing().shopId == 'bharat_gas_main';
       allow create: if isSignedIn()
         && isValidId(bookingId)
-        && isValidBooking(incoming(), 'bharat_gas_main')
+        && isValidBharatBooking(incoming())
         && incoming().createdByUid == request.auth.uid
         && incoming().createdAt == request.time
+        && (!('updatedByUid' in incoming()) || incoming().updatedByUid == request.auth.uid)
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
         && isAuthorizedUser()
         && exists(/databases/$(database)/documents/bharat_customers/$(incoming().customerId));
-      allow update: if false;
-      allow delete: if false;
+      allow update: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBharatBooking(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().customerId == existing().customerId
+        && incoming().bookingDate == existing().bookingDate
+        && incoming().nextBookingDate == existing().nextBookingDate
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cylinderQuantity',
+          'paymentStatus',
+          'paymentAmount',
+          'paymentDate',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(bookingId)
+        && existing().shopId == 'bharat_gas_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: gas_oven_rentals (Separate Gas Oven ভাড়া customer rental records) ---
+    match /gas_oven_rentals/{rentalId} {
+      allow get: if isSignedIn()
+        && isValidId(rentalId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'gas_oven_rental_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'gas_oven_rental_main';
+      allow create: if isSignedIn()
+        && isValidId(rentalId)
+        && isValidGasOvenRental(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser();
+      allow update: if isSignedIn()
+        && isValidId(rentalId)
+        && isValidGasOvenRental(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'note',
+            'customerName',
+            'mobileNumber',
+            'customerAddress',
+            'date',
+            'totalAmount',
+            'paidAmount',
+            'dueAmount',
+            'updatedByUid',
+            'updatedAt'
+          ])
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paidAmount',
+              'dueAmount',
+              'updatedByUid',
+              'updatedAt'
+            ])
+            && incoming().paidAmount >= existing().paidAmount
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(rentalId)
+        && existing().shopId == 'gas_oven_rental_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: gas_cylinder_stock_entries (Separate Gas Cylinder Calculation stock entries) ---
+    match /gas_cylinder_stock_entries/{entryId} {
+      allow get: if isSignedIn()
+        && isValidId(entryId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'cylinder_stock_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'cylinder_stock_main';
+      allow create: if isSignedIn()
+        && isValidId(entryId)
+        && isValidCylinderStockEntry(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser();
+      allow update: if isSignedIn()
+        && isValidId(entryId)
+        && isValidCylinderStockEntry(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cylinderSize',
+          'addQuantity',
+          'soldQuantity',
+          'date',
+          'note',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(entryId)
+        && existing().shopId == 'cylinder_stock_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: customer_due_accounts (Separate Customer Due / বাকি খাতা customer accounts) ---
+    match /customer_due_accounts/{accountId} {
+      allow get: if isSignedIn()
+        && isValidId(accountId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'customer_due_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'customer_due_main';
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidCustomerDueAccount(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser();
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidCustomerDueAccount(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerName',
+          'mobileNumber',
+          'customerAddress',
+          'openingDate',
+          'openingNote',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(accountId)
+        && existing().shopId == 'customer_due_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: customer_due_transactions (Separate Customer Due / বাকি খাতা ledger entries) ---
+    match /customer_due_transactions/{transactionId} {
+      allow get: if isSignedIn()
+        && isValidId(transactionId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'customer_due_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'customer_due_main';
+      allow create: if isSignedIn()
+        && isValidId(transactionId)
+        && isValidCustomerDueTransaction(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && existsAfter(/databases/$(database)/documents/customer_due_accounts/$(incoming().customerId));
+      allow update: if isSignedIn()
+        && isValidId(transactionId)
+        && isValidCustomerDueTransaction(incoming())
+        && incoming().shopId == existing().shopId
+        && incoming().customerId == existing().customerId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type',
+          'amount',
+          'date',
+          'note',
+          'isOpeningEntry',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(transactionId)
+        && existing().shopId == 'customer_due_main'
+        && isAuthorizedUser();
     }
   }
 }

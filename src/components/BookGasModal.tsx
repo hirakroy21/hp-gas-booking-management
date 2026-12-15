@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Flame, Calendar, X, AlertCircle, CheckCircle2 } from 'lucide-react';
-import type { BookingRecord, CustomerRecord, LanguageMode } from '../types';
+import { Flame, Calendar, X, AlertCircle, CheckCircle2, IndianRupee } from 'lucide-react';
+import type {
+  BharatPaymentInput,
+  BookingRecord,
+  CustomerRecord,
+  GasBrand,
+  LanguageMode,
+} from '../types';
 import { t, tSplit } from '../lib/i18n';
 import { calculateNextBookingDate, formatDisplayDate } from '../lib/dateUtils';
 
 interface BookGasModalProps {
+  brand?: GasBrand;
   lang: LanguageMode;
   todayKolkata: string;
   customer: CustomerRecord | null;
@@ -13,11 +20,13 @@ interface BookGasModalProps {
   onConfirmBooking: (
     customer: CustomerRecord,
     bookingDate: string,
-    notes: string
+    notes: string,
+    bharatPayment?: BharatPaymentInput
   ) => Promise<void>;
 }
 
 export const BookGasModal: React.FC<BookGasModalProps> = ({
+  brand = 'hp',
   lang,
   todayKolkata,
   customer,
@@ -25,8 +34,15 @@ export const BookGasModal: React.FC<BookGasModalProps> = ({
   onClose,
   onConfirmBooking,
 }) => {
+  const isBharat = brand === 'bharat';
   const [bookingDate, setBookingDate] = useState(todayKolkata);
   const [notes, setNotes] = useState('');
+  // Bharat Gas only fields
+  const [cylinderQuantity, setCylinderQuantity] = useState(1);
+  const [paymentStatus, setPaymentStatus] = useState(false);
+  const [paymentAmountStr, setPaymentAmountStr] = useState('');
+  const [paymentDate, setPaymentDate] = useState('');
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -34,6 +50,10 @@ export const BookGasModal: React.FC<BookGasModalProps> = ({
     if (customer) {
       setBookingDate(todayKolkata);
       setNotes('');
+      setCylinderQuantity(1);
+      setPaymentStatus(false);
+      setPaymentAmountStr('');
+      setPaymentDate('');
       setErrorMsg(null);
       setSubmitting(false);
     }
@@ -50,9 +70,30 @@ export const BookGasModal: React.FC<BookGasModalProps> = ({
     e.preventDefault();
     if (submitting || duplicateOnDate) return;
     setErrorMsg(null);
+
+    let bharatPayment: BharatPaymentInput | undefined;
+    if (isBharat) {
+      const trimmedAmount = paymentAmountStr.trim();
+      const parsedAmount = trimmedAmount === '' ? 0 : Number(trimmedAmount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 0 || parsedAmount > 1_000_000) {
+        setErrorMsg(
+          lang === 'bn'
+            ? 'সঠিক পেমেন্টের পরিমাণ (₹) লিখুন।'
+            : 'Please enter a valid non-negative payment amount (₹).'
+        );
+        return;
+      }
+      bharatPayment = {
+        cylinderQuantity: Math.max(1, Math.min(50, Math.round(cylinderQuantity || 1))),
+        paymentStatus,
+        paymentAmount: Math.round(parsedAmount * 100) / 100,
+        paymentDate: paymentDate.trim(),
+      };
+    }
+
     setSubmitting(true);
     try {
-      await onConfirmBooking(customer, bookingDate, notes);
+      await onConfirmBooking(customer, bookingDate, notes, bharatPayment);
       onClose();
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
@@ -63,8 +104,8 @@ export const BookGasModal: React.FC<BookGasModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+      <div className="w-full max-w-lg max-h-[94vh] overflow-y-auto bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#D91E2A] text-white flex items-center justify-center shrink-0">
@@ -160,6 +201,100 @@ export const BookGasModal: React.FC<BookGasModalProps> = ({
                 : 'Status updates to Yellow automatically. Delivery & receipt flags remain untouched.'}
             </p>
           </div>
+
+          {/* Bharat Gas Only: Payment & Cylinder Quantity Section */}
+          {isBharat && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#003B73]">
+                <IndianRupee className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'bn'
+                    ? 'ভারত গ্যাস পেমেন্ট ও সিলিন্ডার তথ্য'
+                    : 'Bharat Gas Payment & Cylinder Details'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {tSplit('paymentStatus', lang).primary}
+                  </label>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-200/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentStatus(true);
+                        if (!paymentDate) setPaymentDate(bookingDate || todayKolkata);
+                      }}
+                      className={`min-h-[38px] rounded-md text-xs font-bold transition-colors ${
+                        paymentStatus ? 'bg-emerald-700 text-white' : 'text-slate-700'
+                      }`}
+                    >
+                      {tSplit('yes', lang).primary}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentStatus(false)}
+                      className={`min-h-[38px] rounded-md text-xs font-bold transition-colors ${
+                        !paymentStatus ? 'bg-rose-700 text-white' : 'text-slate-700'
+                      }`}
+                    >
+                      {tSplit('no', lang).primary}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {tSplit('cylinderQuantity', lang).primary}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={cylinderQuantity}
+                    onChange={(e) => {
+                      const val = Number.parseInt(e.target.value, 10);
+                      setCylinderQuantity(Number.isFinite(val) ? Math.max(1, Math.min(50, val)) : 1);
+                    }}
+                    className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm font-mono font-bold text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {tSplit('paymentAmount', lang).primary}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    step="any"
+                    inputMode="decimal"
+                    value={paymentAmountStr}
+                    onChange={(e) => setPaymentAmountStr(e.target.value)}
+                    placeholder="0"
+                    className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm font-mono text-slate-900"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {tSplit('paymentDate', lang).primary}
+                  </label>
+                  <input
+                    type="date"
+                    value={paymentDate}
+                    onChange={(e) => setPaymentDate(e.target.value)}
+                    className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm font-mono text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="block text-sm font-semibold text-slate-800">

@@ -1,7 +1,15 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Download, Printer, Search, Calendar, FileSpreadsheet } from 'lucide-react';
+import {
+  Download,
+  Printer,
+  Search,
+  Calendar,
+  FileSpreadsheet,
+  IndianRupee,
+} from 'lucide-react';
 import {
   BRAND_CONFIGS,
+  type BharatDatewiseBookingRow,
   type BookingRecord,
   type CustomerRecord,
   type GasBrand,
@@ -14,6 +22,11 @@ import {
   getKolkataYesterday,
   getMonthPrefix,
 } from '../lib/dateUtils';
+import {
+  formatInrAmount,
+  sanitizeCylinderQty,
+  sanitizePaymentAmount,
+} from '../lib/bharatBookingUtils';
 
 type ReportPreset = 'today' | 'yesterday' | 'monthly' | 'custom' | 'customer' | 'all';
 
@@ -27,6 +40,10 @@ interface BookingHistoryReportsViewProps {
   loading: boolean;
   preselectedCustomerId?: string | null;
   onClearPreselectedCustomer?: () => void;
+  // Bharat Gas only optional handlers
+  bharatDatewiseRows?: BharatDatewiseBookingRow[];
+  onEditBharatPayment?: (row: BharatDatewiseBookingRow) => void;
+  onExportBharatExcel?: () => void;
 }
 
 function escapeCsvCell(value: string | boolean): string {
@@ -66,8 +83,12 @@ export const BookingHistoryReportsView: React.FC<BookingHistoryReportsViewProps>
   loading,
   preselectedCustomerId,
   onClearPreselectedCustomer,
+  bharatDatewiseRows,
+  onEditBharatPayment,
+  onExportBharatExcel,
 }) => {
   const brandConfig = BRAND_CONFIGS[brand];
+  const isBharat = brand === 'bharat';
   const yesterdayKolkata = getKolkataYesterday(todayKolkata);
   const currentMonth = getMonthPrefix(todayKolkata);
 
@@ -131,15 +152,45 @@ export const BookingHistoryReportsView: React.FC<BookingHistoryReportsViewProps>
     selectedCustomerId,
   ]);
 
+  const bharatRowMap = useMemo(() => {
+    const map = new Map<string, BharatDatewiseBookingRow>();
+    if (bharatDatewiseRows) {
+      for (const r of bharatDatewiseRows) {
+        map.set(r.id, r);
+      }
+    }
+    return map;
+  }, [bharatDatewiseRows]);
+
   const summary = useMemo(() => {
     const uniqueCustomers = new Set(filteredBookings.map((b) => b.customerId)).size;
     const willTakeYes = filteredBookings.filter((b) => b.willTakeGas).length;
     const homeDeliveryCount = filteredBookings.filter((b) => b.homeDelivery).length;
+    let totalCylinders = 0;
+    let paidCylinders = 0;
+    let dueCylinders = 0;
+    let totalPaidAmount = 0;
+
+    for (const b of filteredBookings) {
+      const qty = sanitizeCylinderQty(b.cylinderQuantity);
+      totalCylinders += qty;
+      if (b.paymentStatus) {
+        paidCylinders += qty;
+        totalPaidAmount += sanitizePaymentAmount(b.paymentAmount);
+      } else {
+        dueCylinders += qty;
+      }
+    }
+
     return {
       totalBookings: filteredBookings.length,
       uniqueCustomers,
       willTakeYes,
       homeDeliveryCount,
+      totalCylinders,
+      paidCylinders,
+      dueCylinders,
+      totalPaidAmount: Math.round(totalPaidAmount * 100) / 100,
     };
   }, [filteredBookings]);
 
@@ -229,6 +280,16 @@ export const BookingHistoryReportsView: React.FC<BookingHistoryReportsViewProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 no-print shrink-0">
+          {isBharat && onExportBharatExcel && (
+            <button
+              type="button"
+              onClick={onExportBharatExcel}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{tSplit('downloadExcel', lang).primary}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportBookingsCsv}
@@ -404,6 +465,45 @@ export const BookingHistoryReportsView: React.FC<BookingHistoryReportsViewProps>
         </div>
       </div>
 
+      {/* Bharat Gas Only: Filtered Payment Quantity Summary */}
+      {isBharat && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-sky-50/75 border border-sky-200 rounded-xl p-4">
+            <p className="text-xs font-semibold text-slate-700">
+              {tSplit('statTotalBookedQty', lang).primary}
+            </p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-[#003B73] mt-1">
+              {summary.totalCylinders}{' '}
+              <span className="text-xs font-sans font-semibold text-slate-500">
+                {lang === 'bn' ? 'সিলিন্ডার' : 'cyl'}
+              </span>
+            </p>
+          </div>
+          <div className="bg-emerald-50/75 border border-emerald-200 rounded-xl p-4">
+            <p className="text-xs font-semibold text-slate-700">
+              {tSplit('statPaymentDoneQty', lang).primary}
+            </p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-emerald-800 mt-1">
+              {summary.paidCylinders}{' '}
+              <span className="text-xs font-sans font-semibold text-slate-500">
+                ({formatInrAmount(summary.totalPaidAmount)})
+              </span>
+            </p>
+          </div>
+          <div className="bg-rose-50/75 border border-rose-200 rounded-xl p-4">
+            <p className="text-xs font-semibold text-slate-700">
+              {tSplit('statPaymentDueQty', lang).primary}
+            </p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-rose-800 mt-1">
+              {summary.dueCylinders}{' '}
+              <span className="text-xs font-sans font-semibold text-slate-500">
+                {lang === 'bn' ? 'সিলিন্ডার' : 'cyl'}
+              </span>
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Bookings Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         {loading ? (
@@ -445,45 +545,106 @@ export const BookingHistoryReportsView: React.FC<BookingHistoryReportsViewProps>
                   <th className="py-3 px-3 whitespace-nowrap">
                     {tSplit('homeDelivery', lang).primary}
                   </th>
+                  {isBharat && (
+                    <>
+                      <th className="py-3 px-3 whitespace-nowrap text-center">Qty</th>
+                      <th className="py-3 px-3 whitespace-nowrap">
+                        {tSplit('paymentStatus', lang).primary}
+                      </th>
+                      <th className="py-3 px-3 whitespace-nowrap">
+                        {tSplit('paymentAmount', lang).primary}
+                      </th>
+                      <th className="py-3 px-3 whitespace-nowrap">
+                        {tSplit('paymentDate', lang).primary}
+                      </th>
+                    </>
+                  )}
                   <th className="py-3 px-4">{tSplit('bookingNotes', lang).primary}</th>
+                  {isBharat && onEditBharatPayment && (
+                    <th className="py-3 px-4 text-right whitespace-nowrap no-print">
+                      {tSplit('actions', lang).primary}
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm">
-                {filteredBookings.map((booking, index) => (
-                  <tr key={booking.id} className="hover:bg-slate-50/80">
-                    <td className="py-3 px-4 font-mono text-xs text-slate-500">
-                      {index + 1}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
-                      {formatDisplayDate(booking.bookingDate, lang === 'bn' ? 'bn' : 'en')}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
-                      {formatDisplayDate(booking.nextBookingDate, lang === 'bn' ? 'bn' : 'en')}
-                    </td>
-                    <td className="py-3 px-3 font-semibold text-slate-900 whitespace-nowrap">
-                      {booking.customerName}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-800 whitespace-nowrap">
-                      {booking.consumerNumber}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
-                      {booking.mobileNumber || '—'}
-                    </td>
-                    <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap">
-                      <span className={booking.willTakeGas ? 'text-emerald-700' : 'text-slate-600'}>
-                        {booking.willTakeGas ? t('yes', lang) : t('no', lang)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap">
-                      <span className={booking.homeDelivery ? 'text-sky-700' : 'text-slate-600'}>
-                        {booking.homeDelivery ? t('yes', lang) : t('no', lang)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 max-w-[220px] truncate">
-                      {booking.notes || '—'}
-                    </td>
-                  </tr>
-                ))}
+                {filteredBookings.map((booking, index) => {
+                  const rowObj = isBharat ? bharatRowMap.get(booking.id) : undefined;
+                  const qty = sanitizeCylinderQty(booking.cylinderQuantity);
+                  const isPaid = Boolean(booking.paymentStatus);
+                  const paidAmt = sanitizePaymentAmount(booking.paymentAmount);
+                  const payDate = booking.paymentDate || '';
+
+                  return (
+                    <tr key={booking.id} className="hover:bg-slate-50/80">
+                      <td className="py-3 px-4 font-mono text-xs text-slate-500">
+                        {index + 1}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">
+                        {formatDisplayDate(booking.bookingDate, lang === 'bn' ? 'bn' : 'en')}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
+                        {formatDisplayDate(booking.nextBookingDate, lang === 'bn' ? 'bn' : 'en')}
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                        {booking.customerName}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-800 whitespace-nowrap">
+                        {booking.consumerNumber}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
+                        {booking.mobileNumber || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap">
+                        <span className={booking.willTakeGas ? 'text-emerald-700' : 'text-slate-600'}>
+                          {booking.willTakeGas ? t('yes', lang) : t('no', lang)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-xs font-semibold whitespace-nowrap">
+                        <span className={booking.homeDelivery ? 'text-sky-700' : 'text-slate-600'}>
+                          {booking.homeDelivery ? t('yes', lang) : t('no', lang)}
+                        </span>
+                      </td>
+                      {isBharat && (
+                        <>
+                          <td className="py-3 px-3 font-mono text-xs font-bold text-slate-900 text-center whitespace-nowrap">
+                            {qty}
+                          </td>
+                          <td className="py-3 px-3 text-xs font-bold whitespace-nowrap">
+                            <span className={isPaid ? 'text-emerald-700' : 'text-rose-700'}>
+                              {isPaid ? t('yes', lang) : t('no', lang)}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs font-bold text-slate-900 whitespace-nowrap">
+                            {formatInrAmount(paidAmt)}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
+                            {payDate
+                              ? formatDisplayDate(payDate, lang === 'bn' ? 'bn' : 'en')
+                              : '—'}
+                          </td>
+                        </>
+                      )}
+                      <td className="py-3 px-4 text-xs text-slate-600 max-w-[220px] truncate">
+                        {booking.notes || '—'}
+                      </td>
+                      {isBharat && onEditBharatPayment && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap no-print">
+                          {rowObj && (
+                            <button
+                              type="button"
+                              onClick={() => onEditBharatPayment(rowObj)}
+                              className="min-h-[34px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1"
+                            >
+                              <IndianRupee className="w-3.5 h-3.5" />
+                              <span>{lang === 'bn' ? 'পেমেন্ট' : 'Payment'}</span>
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
