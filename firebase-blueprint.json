@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Authorized shop user granted equal access to HP Gas Booking Management records.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["hp_gas_main"],
+          "maxLength": 20,
+          "description": "Fixed shop scope identifier"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authorized user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loginId": {
+          "type": "string",
+          "description": "User ID, mobile number, or email label for display",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Human-readable name of the authorized user",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID of the authorized user who granted access",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was granted"
+        }
+      },
+      "required": ["shopId", "uid", "loginId", "displayName", "addedByUid", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "HP Gas customer master record with automatic 25-day booking dates and independent tracking flags.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["hp_gas_main", "bharat_gas_main"],
+          "maxLength": 20,
+          "description": "Fixed gas brand shop scope identifier"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the HP Gas customer"
+        },
+        "consumerNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9\\-\\/\\s]+$",
+          "description": "Unique HP Gas consumer number"
+        },
+        "consumerNumberKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Normalized uppercase key for atomic uniqueness enforcement"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$",
+          "description": "Customer mobile number"
+        },
+        "fullAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Customer full residential address"
+        },
+        "lastBookingDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Last gas booking date in YYYY-MM-DD (Asia/Kolkata)"
+        },
+        "nextBookingDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Automatically calculated next booking date (lastBookingDate + 25 calendar days)"
+        },
+        "willTakeGas": {
+          "type": "boolean",
+          "description": "Independent flag: whether the customer wants to collect the cylinder"
+        },
+        "homeDelivery": {
+          "type": "boolean",
+          "description": "Independent flag: whether home delivery is required"
+        },
+        "gasDelivered": {
+          "type": "boolean",
+          "description": "Independent flag: whether the cylinder has been delivered"
+        },
+        "customerReceivedGas": {
+          "type": "boolean",
+          "description": "Independent flag: whether the customer has actually received the gas"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "customerName",
+        "consumerNumber",
+        "consumerNumberKey",
+        "mobileNumber",
+        "fullAddress",
+        "lastBookingDate",
+        "nextBookingDate",
+        "willTakeGas",
+        "homeDelivery",
+        "gasDelivered",
+        "customerReceivedGas",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConsumerIndex": {
+      "title": "ConsumerIndex",
+      "description": "Uniqueness lock index document keyed by normalized consumerNumberKey.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["hp_gas_main", "bharat_gas_main"],
+          "maxLength": 20
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "consumerNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9\\-\\/\\s]+$"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shopId", "customerId", "consumerNumber", "createdByUid", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Permanent immutable HP Gas booking history record.",
+      "type": "object",
+      "properties": {
+        "shopId": {
+          "type": "string",
+          "enum": ["hp_gas_main", "bharat_gas_main"],
+          "maxLength": 20
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "consumerNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9\\-\\/\\s]+$"
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$"
+        },
+        "fullAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "bookingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "nextBookingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "willTakeGas": {
+          "type": "boolean"
+        },
+        "homeDelivery": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shopId",
+        "customerId",
+        "customerName",
+        "consumerNumber",
+        "mobileNumber",
+        "fullAddress",
+        "bookingDate",
+        "nextBookingDate",
+        "willTakeGas",
+        "homeDelivery",
+        "notes",
+        "createdByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/authorized_users/{userId}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Authorized shop staff registry with uniform access."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "HP Gas customer master records."
+    },
+    "/consumer_index/{consumerNumberKey}": {
+      "schema": { "$ref": "#/entities/ConsumerIndex" },
+      "description": "Atomic uniqueness lock index preventing duplicate HP Gas consumer numbers."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Append-only permanent HP Gas booking history log."
+    },
+    "/bharat_customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Separate Bharat Gas customer master records."
+    },
+    "/bharat_consumer_index/{consumerNumberKey}": {
+      "schema": { "$ref": "#/entities/ConsumerIndex" },
+      "description": "Separate atomic uniqueness lock index preventing duplicate Bharat Gas consumer numbers."
+    },
+    "/bharat_bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Separate append-only permanent Bharat Gas booking history log."
+    }
+  }
+}

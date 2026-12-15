@@ -1,0 +1,6 @@
+{
+  "name": "HP Gas Booking Management",
+  "description": "Bilingual (Bengali & English) HP Gas shop management web application with automatic 25-day booking cycle, customer records, home delivery tracking, receipt tracking, and Firebase Firestore cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

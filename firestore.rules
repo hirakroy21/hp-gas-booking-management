@@ -1,0 +1,376 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything unless explicitly allowed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAuthorized() {
+      return isSignedIn()
+        && request.auth.token.email == 'hirakroy21@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAuthorizedUser() {
+      return isBootstrappedAuthorized()
+        || (isSignedIn() && exists(/databases/$(database)/documents/authorized_users/$(request.auth.uid)));
+    }
+
+    // --- Entity Validation Blueprints (Synced verbatim with firebase-blueprint.json) ---
+    function isValidAuthorizedUser(data) {
+      return data.keys().hasAll(['shopId', 'uid', 'loginId', 'displayName', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'uid', 'loginId', 'displayName', 'addedByUid', 'createdAt'])
+        && data.shopId == 'hp_gas_main'
+        && isValidId(data.uid)
+        && data.loginId is string && data.loginId.size() >= 1 && data.loginId.size() <= 100
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidId(data.addedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomer(data, expectedShopId) {
+      return data.keys().hasAll([
+          'shopId',
+          'customerName',
+          'consumerNumber',
+          'consumerNumberKey',
+          'mobileNumber',
+          'fullAddress',
+          'lastBookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'gasDelivered',
+          'customerReceivedGas',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'customerName',
+          'consumerNumber',
+          'consumerNumberKey',
+          'mobileNumber',
+          'fullAddress',
+          'lastBookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'gasDelivered',
+          'customerReceivedGas',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.shopId == expectedShopId
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.consumerNumber is string && data.consumerNumber.size() >= 1 && data.consumerNumber.size() <= 40 && data.consumerNumber.matches('^[a-zA-Z0-9\\-\\/\\s]+$')
+        && data.consumerNumberKey is string && data.consumerNumberKey.size() >= 1 && data.consumerNumberKey.size() <= 40 && data.consumerNumberKey.matches('^[A-Z0-9_\\-]+$')
+        && data.mobileNumber is string && data.mobileNumber.size() <= 20 && data.mobileNumber.matches('^[0-9+\\-\\s]*$')
+        && data.fullAddress is string && data.fullAddress.size() <= 400
+        && data.lastBookingDate is string && data.lastBookingDate.size() <= 10 && data.lastBookingDate.matches('^$|^\\d{4}-\\d{2}-\\d{2}$')
+        && data.nextBookingDate is string && data.nextBookingDate.size() <= 10 && data.nextBookingDate.matches('^$|^\\d{4}-\\d{2}-\\d{2}$')
+        && data.willTakeGas is bool
+        && data.homeDelivery is bool
+        && data.gasDelivered is bool
+        && data.customerReceivedGas is bool
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConsumerIndex(data, expectedShopId) {
+      return data.keys().hasAll(['shopId', 'customerId', 'consumerNumber', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'customerId', 'consumerNumber', 'createdByUid', 'createdAt'])
+        && data.shopId == expectedShopId
+        && isValidId(data.customerId)
+        && data.consumerNumber is string && data.consumerNumber.size() >= 1 && data.consumerNumber.size() <= 40 && data.consumerNumber.matches('^[a-zA-Z0-9\\-\\/\\s]+$')
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBooking(data, expectedShopId) {
+      return data.keys().hasAll([
+          'shopId',
+          'customerId',
+          'customerName',
+          'consumerNumber',
+          'mobileNumber',
+          'fullAddress',
+          'bookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'notes',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'shopId',
+          'customerId',
+          'customerName',
+          'consumerNumber',
+          'mobileNumber',
+          'fullAddress',
+          'bookingDate',
+          'nextBookingDate',
+          'willTakeGas',
+          'homeDelivery',
+          'notes',
+          'createdByUid',
+          'createdAt'
+        ])
+        && data.shopId == expectedShopId
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.consumerNumber is string && data.consumerNumber.size() >= 1 && data.consumerNumber.size() <= 40 && data.consumerNumber.matches('^[a-zA-Z0-9\\-\\/\\s]+$')
+        && data.mobileNumber is string && data.mobileNumber.size() <= 20 && data.mobileNumber.matches('^[0-9+\\-\\s]*$')
+        && data.fullAddress is string && data.fullAddress.size() <= 400
+        && data.bookingDate is string && data.bookingDate.size() == 10 && data.bookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.nextBookingDate is string && data.nextBookingDate.size() == 10 && data.nextBookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.willTakeGas is bool
+        && data.homeDelivery is bool
+        && data.notes is string && data.notes.size() <= 300
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: authorized_users ---
+    match /authorized_users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAuthorizedUser());
+      allow list: if isAuthorizedUser() && existing().shopId == 'hp_gas_main';
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidAuthorizedUser(incoming())
+        && incoming().uid == userId
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAuthorizedUser();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(userId) && isAuthorizedUser();
+    }
+
+    // --- Collection: customers (HP Gas) ---
+    match /customers/{customerId} {
+      allow get: if isSignedIn()
+        && isValidId(customerId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'hp_gas_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'hp_gas_main';
+      allow create: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), 'hp_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && existsAfter(/databases/$(database)/documents/consumer_index/$(incoming().consumerNumberKey))
+        && getAfter(/databases/$(database)/documents/consumer_index/$(incoming().consumerNumberKey)).data.customerId == customerId;
+      allow update: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), 'hp_gas_main')
+        && incoming().shopId == existing().shopId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName',
+            'consumerNumber',
+            'consumerNumberKey',
+            'mobileNumber',
+            'fullAddress',
+            'lastBookingDate',
+            'nextBookingDate',
+            'willTakeGas',
+            'homeDelivery',
+            'gasDelivered',
+            'customerReceivedGas',
+            'updatedByUid',
+            'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/consumer_index/$(incoming().consumerNumberKey))
+          && getAfter(/databases/$(database)/documents/consumer_index/$(incoming().consumerNumberKey)).data.customerId == customerId)
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastBookingDate', 'nextBookingDate', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['willTakeGas', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['homeDelivery', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gasDelivered', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['customerReceivedGas', 'updatedByUid', 'updatedAt'])
+        );
+      allow delete: if isSignedIn()
+        && isValidId(customerId)
+        && existing().shopId == 'hp_gas_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: consumer_index (HP Gas atomic uniqueness lock) ---
+    match /consumer_index/{consumerNumberKey} {
+      allow get: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'hp_gas_main');
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && isValidConsumerIndex(incoming(), 'hp_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAuthorizedUser()
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId));
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && existing().shopId == 'hp_gas_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: bookings (HP Gas permanent append-only history) ---
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn()
+        && isValidId(bookingId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'hp_gas_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'hp_gas_main';
+      allow create: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBooking(incoming(), 'hp_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAuthorizedUser()
+        && exists(/databases/$(database)/documents/customers/$(incoming().customerId));
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- Collection: bharat_customers (Bharat Gas — completely isolated) ---
+    match /bharat_customers/{customerId} {
+      allow get: if isSignedIn()
+        && isValidId(customerId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'bharat_gas_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'bharat_gas_main';
+      allow create: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), 'bharat_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && existsAfter(/databases/$(database)/documents/bharat_consumer_index/$(incoming().consumerNumberKey))
+        && getAfter(/databases/$(database)/documents/bharat_consumer_index/$(incoming().consumerNumberKey)).data.customerId == customerId;
+      allow update: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming(), 'bharat_gas_main')
+        && incoming().shopId == existing().shopId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAuthorizedUser()
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName',
+            'consumerNumber',
+            'consumerNumberKey',
+            'mobileNumber',
+            'fullAddress',
+            'lastBookingDate',
+            'nextBookingDate',
+            'willTakeGas',
+            'homeDelivery',
+            'gasDelivered',
+            'customerReceivedGas',
+            'updatedByUid',
+            'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/bharat_consumer_index/$(incoming().consumerNumberKey))
+          && getAfter(/databases/$(database)/documents/bharat_consumer_index/$(incoming().consumerNumberKey)).data.customerId == customerId)
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastBookingDate', 'nextBookingDate', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['willTakeGas', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['homeDelivery', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gasDelivered', 'updatedByUid', 'updatedAt'])
+          ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['customerReceivedGas', 'updatedByUid', 'updatedAt'])
+        );
+      allow delete: if isSignedIn()
+        && isValidId(customerId)
+        && existing().shopId == 'bharat_gas_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: bharat_consumer_index (Bharat Gas atomic uniqueness lock) ---
+    match /bharat_consumer_index/{consumerNumberKey} {
+      allow get: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'bharat_gas_main');
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && isValidConsumerIndex(incoming(), 'bharat_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAuthorizedUser()
+        && existsAfter(/databases/$(database)/documents/bharat_customers/$(incoming().customerId));
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(consumerNumberKey)
+        && existing().shopId == 'bharat_gas_main'
+        && isAuthorizedUser();
+    }
+
+    // --- Collection: bharat_bookings (Bharat Gas permanent append-only history) ---
+    match /bharat_bookings/{bookingId} {
+      allow get: if isSignedIn()
+        && isValidId(bookingId)
+        && isAuthorizedUser()
+        && (resource == null || existing().shopId == 'bharat_gas_main');
+      allow list: if isAuthorizedUser() && existing().shopId == 'bharat_gas_main';
+      allow create: if isSignedIn()
+        && isValidId(bookingId)
+        && isValidBooking(incoming(), 'bharat_gas_main')
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAuthorizedUser()
+        && exists(/databases/$(database)/documents/bharat_customers/$(incoming().customerId));
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
